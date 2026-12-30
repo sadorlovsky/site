@@ -13,7 +13,7 @@
 // missing; the canvas reads its box and draws over it.
 
 import landUrl from "@assets/planet-land.webp?url";
-import { pace, program, quality, token, world } from "./gl";
+import { pace, program, quality, report, token, world } from "./gl";
 import { prefersReducedMotion } from "./magnet";
 
 const RELIEF = 0.017; // How far land stands out of the water, in radii
@@ -198,6 +198,7 @@ const gl = canvas?.getContext("webgl", {
 });
 
 if (canvas && ball && gl) void start(canvas, ball, gl);
+else report("planet", false);
 
 function toVector([lon, lat]: [number, number]): Vec3 {
   const l = (lon * Math.PI) / 180;
@@ -214,7 +215,7 @@ async function start(
     program(gl, VERTEX, FRAGMENT),
     program(gl, DOT_VERTEX, DOT_FRAGMENT),
   ]);
-  if (!surface || !dots) return;
+  if (!surface || !dots) return report("planet", false);
 
   const data = JSON.parse(ball.dataset.route ?? "{}") as {
     cities?: [number, number][];
@@ -491,9 +492,10 @@ async function start(
     measure();
     ready = true;
     draw();
-    document.documentElement.classList.add("planet-ready");
+    report("planet", true);
     run();
   };
+  image.onerror = () => report("planet", false);
   image.src = landUrl;
 
   quality.onChange.push(measure);
@@ -515,7 +517,7 @@ async function start(
   canvas.addEventListener("webglcontextlost", () => {
     ready = false;
     halt();
-    document.documentElement.classList.remove("planet-ready");
+    report("planet", false);
   });
 
   // --- the hand on the globe

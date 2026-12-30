@@ -502,7 +502,9 @@ browser without WebGL loses the detail and not the composition. Labels over it
 take `--ink-strong`, because the ground under them moves.
 
 **The Figure.** Zach himself is solid too (`src/client/figure.ts`), built to
-the proportions of `Avatar.astro`, which stays underneath as the fallback. He
+the proportions of `Avatar.astro`, which stays underneath as the fallback. A
+fallback is not a loading state: neither it nor the plain ball is seen unless
+WebGL fails, and planet and figure fade in together once both have drawn. He
 follows the cursor, blinks, takes a sip of his coffee every quarter of a minute
 or so, hops when poked, and runs to keep his footing when the planet is spun —
 either of which puts the cup down early. Under reduced motion he stands still.

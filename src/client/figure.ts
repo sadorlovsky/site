@@ -5,15 +5,14 @@
 // and one fragment shader walks a ray into them. The proportions are the
 // drawing's own: one unit here is a hundred of its, measured up from his soles.
 //
-// The drawing stays in the page. It is what shows before this has compiled and
-// what remains if it never does.
+// The drawing stays in the page, unseen. It is what shows if this never runs.
 //
 // The skeleton is worked out here and handed over as joint positions, so the
 // shader knows nothing about walking. He looks at the cursor, blinks, breathes,
 // hops when poked, takes a sip now and then — and when somebody spins the
 // planet, he runs to stay on it, keeping the coffee level.
 
-import { pace, program, quality, token, world } from "./gl";
+import { pace, program, quality, report, token, world } from "./gl";
 import { prefersReducedMotion } from "./magnet";
 
 // The canvas's box in figure units; the stylesheet gives it the same shape.
@@ -463,6 +462,7 @@ const gl = canvas?.getContext("webgl", {
 });
 
 if (canvas && gl) void start(canvas, gl);
+else report("figure", false);
 
 const clamp = (v: number, lo: number, hi: number) =>
   Math.min(Math.max(v, lo), hi);
@@ -531,7 +531,7 @@ function turnBetween(a: Vec, b: Vec): number[] {
 
 async function start(canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
   const p = await program(gl, VERTEX, FRAGMENT);
-  if (!p) return;
+  if (!p) return report("figure", false);
   gl.useProgram(p);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(
@@ -775,7 +775,7 @@ async function start(canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
 
   measure();
   draw();
-  document.documentElement.classList.add("figure-ready");
+  report("figure", true);
   wake();
 
   quality.onChange.push(measure);
@@ -796,7 +796,7 @@ async function start(canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
   canvas.addEventListener("webglcontextlost", () => {
     alive = false;
     halt();
-    document.documentElement.classList.remove("figure-ready");
+    report("figure", false);
   });
 
   if (prefersReducedMotion) return;

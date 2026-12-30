@@ -8,7 +8,18 @@ export const world = {
   speed: 0,
 };
 
-const POLL = 30; // How often a compiling program is asked whether it is done, ms
+/**
+ * Says how a scene turned out. The page holds the whole picture back until both
+ * have reported, then shows for each either its canvas or the plain drawing it
+ * replaces — never one and then the other. See the head script in index.astro.
+ */
+export function report(scene: "planet" | "figure", drawn: boolean) {
+  const { classList } = document.documentElement;
+  classList.toggle(`${scene}-ready`, drawn);
+  classList.remove(`${scene}-pending`);
+}
+
+const POLL = 10; // How often a compiling program is asked whether it is done, ms
 
 /**
  * Compiles a program without stopping the page for it.
@@ -16,7 +27,7 @@ const POLL = 30; // How often a compiling program is asked whether it is done, m
  * Asking for a link status makes the browser finish the job there and then, and
  * a shader this size can take a good part of a second on some drivers. Where
  * the browser can compile on the side it is left to, and asked afterwards; the
- * drawing underneath is on screen the whole time, so nobody is waiting.
+ * rest of the page is up and usable meanwhile.
  */
 export async function program(
   gl: WebGLRenderingContext,
