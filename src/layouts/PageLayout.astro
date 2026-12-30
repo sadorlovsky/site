@@ -71,7 +71,6 @@ const ogImage = image ?? "https://orlovsky.dev/og-image.png";
       media="(prefers-color-scheme: dark)"
     />
     {cdnDomain && <link rel="preconnect" href={`https://${cdnDomain}`} />}
-    <link rel="dns-prefetch" href="https://static.cloudflareinsights.com" />
     <Font cssVariable="--font-inter" preload />
     {/* Neither of these is preloaded: the page's first paint is upright Latin
         text, and both of these are for something further down it — a code
@@ -98,9 +97,5 @@ const ogImage = image ?? "https://orlovsky.dev/og-image.png";
       {lang === "ru" ? "Перейти к содержимому" : "Skip to content"}
     </a>
     <slot />
-    <script
-      defer
-      src="https://static.cloudflareinsights.com/beacon.min.js"
-      data-cf-beacon='{"token": "3af10005546641a0882b81846b2f6d3b"}'></script>
   </body>
 </html>
