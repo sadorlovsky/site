@@ -6,7 +6,6 @@ const HIGHLIGHT_MULTIPLIER = 0.95; // Highlight follows pupil but lags slightly 
 // Eye configuration for each eye
 const eyes = {
   left: {
-    rectId: "left-eye-rect",
     ballId: "left-eye-ball",
     pupilId: "left-eye-pupil",
     highlightId: "left-eye-highlight",
@@ -18,7 +17,6 @@ const eyes = {
     ballRadius: 88.9 - 72.45,
   },
   right: {
-    rectId: "right-eye-rect",
     ballId: "right-eye-ball",
     pupilId: "right-eye-pupil",
     highlightId: "right-eye-highlight",
@@ -55,21 +53,29 @@ function lerp(start: number, end: number, factor: number): number {
   return start + (end - start) * factor;
 }
 
+// The eye geometry above is in the avatar's viewBox units, so the pointer is
+// brought into those units before the two are compared. Subtracting one from the
+// other in screen pixels put each eye's centre as far away as its own viewBox
+// coordinates — the right eye looked left at a cursor to the right of it.
+function toViewBox(
+  clientX: number,
+  clientY: number,
+  svg: SVGSVGElement,
+): DOMPoint | null {
+  const matrix = svg.getScreenCTM();
+  if (!matrix) return null;
+  return new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
+}
+
 function calculateEyePosition(
-  mouseX: number,
-  mouseY: number,
+  pointer: DOMPoint,
   eye: (typeof eyes)["left"],
-  svgRect: DOMRect,
 ): { x: number; y: number } {
-  // Calculate mouse position relative to the SVG container
-  const relativeX = mouseX - svgRect.left;
-  const relativeY = mouseY - svgRect.top;
+  // Calculate direction vector from eye center to pointer position
+  let directionX = pointer.x - eye.centerX;
+  let directionY = pointer.y - eye.centerY;
 
-  // Calculate direction vector from eye center to mouse position
-  let directionX = relativeX - eye.centerX;
-  let directionY = relativeY - eye.centerY;
-
-  // Calculate the distance from the eye center to the mouse position
+  // Calculate the distance from the eye center to the pointer
   const distance = Math.sqrt(directionX * directionX + directionY * directionY);
 
   // Maximum distance the eyeball can move
@@ -146,17 +152,17 @@ function handlePointerMove(e: MouseEvent | TouchEvent) {
   const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
   const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;
 
+  const svg = document.querySelector<SVGGElement>(
+    `#${eyes.left.ballId}`,
+  )?.ownerSVGElement;
+  const pointer = svg && toViewBox(clientX, clientY, svg);
+  if (!pointer) return;
+
   // Calculate target positions for both eyes
-  for (const [key, eye] of Object.entries(eyes)) {
-    const eyeKey = key as "left" | "right";
-    const eyeRect = document.getElementById(eye.rectId);
-    if (!eyeRect) continue;
-
-    const svgRect = eyeRect.getBoundingClientRect();
-    const position = calculateEyePosition(clientX, clientY, eye, svgRect);
-
-    targetPositions[eyeKey] = position;
-  }
+  targetPositions = {
+    left: calculateEyePosition(pointer, eyes.left),
+    right: calculateEyePosition(pointer, eyes.right),
+  };
 
   // Start animation loop if not already running
   if (!isAnimating) {
