@@ -1,13 +1,15 @@
 import { defineMiddleware } from "astro:middleware";
+import { SECURITY_HEADERS } from "@lib/security-headers";
 
 export const onRequest = defineMiddleware(async ({ request, url }, next) => {
   const response = await next();
   const newResponse = new Response(response.body, response);
 
-  // Security headers for all pages
-  newResponse.headers.set("X-Content-Type-Options", "nosniff");
-  newResponse.headers.set("X-Frame-Options", "DENY");
-  newResponse.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  // Security headers for everything rendered on request. Prerendered pages get
+  // the same list from a Vercel route — see securityHeaders() in astro.config.
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    newResponse.headers.set(name, value);
+  }
 
   // Additional headers for admin panel
   if (url.pathname.startsWith("/wishlist/~")) {

@@ -84,8 +84,8 @@ unusually deliberate for a personal site.
   Blu-ray, books, merch, other) — adding one is a code change, not a data entry.
 - Reservations can be switched off site-wide via `RESERVATIONS_ENABLED`.
 - **No third-party tracking.** No analytics, ad, or telemetry scripts, now or
-  later; `src/middleware.ts` sets the security headers and a strict CSP over the
-  admin panel. Nothing may be added that reports a visitor to someone else.
+  later; `src/lib/security-headers.ts` lists the security headers every page
+  carries, and `src/middleware.ts` adds a strict CSP over the admin panel. Nothing may be added that reports a visitor to someone else.
 - Two languages only. A third would need the i18n approach reconsidered, and
   that has not been decided.
 

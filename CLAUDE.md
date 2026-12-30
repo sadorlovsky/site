@@ -250,6 +250,7 @@ some subjects comes from.
 
 - `astro.config.mjs` - Framework config, ISR settings
 - `src/middleware.ts` - CSP headers, caching rules
+- `src/lib/security-headers.ts` - Headers for every page; prerendered ones get them from a Vercel route written in `astro.config.mjs`
 - `src/content.config.ts` - Content collection schemas
 
 ## AI Assistant Hints

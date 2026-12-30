@@ -8,6 +8,7 @@ import { loadEnv } from "vite";
 import browserslist from "browserslist";
 import { browserslistToTargets } from "lightningcss";
 import { readFile, writeFile } from "node:fs/promises";
+import { SECURITY_HEADERS } from "./src/lib/security-headers.ts";
 
 // Targets deliberately include Safari/iOS < 17.5 so Lightning CSS lowers
 // light-dark() into @media (prefers-color-scheme) fallbacks at build time.
@@ -117,6 +118,33 @@ function immutableAssets() {
         routes.splice(filesystem, 0, ...routes.splice(rule, 1));
         await writeFile(file, JSON.stringify(config, null, "\t"), "utf8");
         logger.info("/_astro assets now cached immutably");
+      },
+    },
+  };
+}
+
+// The security headers, for the pages the middleware never sees. A prerendered
+// page runs through src/middleware.ts once, at build time, and is a plain file
+// from then on, so /, /blog and /travel were served without any of them while
+// /wishlist had all three. The route goes first and carries `continue: true`:
+// it adds its headers and lets routing go on as it would have.
+function securityHeaders() {
+  let root;
+  return {
+    name: "security-headers",
+    hooks: {
+      "astro:config:done": ({ config }) => {
+        root = config.root;
+      },
+      "astro:build:done": async ({ logger }) => {
+        const file = new URL("./.vercel/output/config.json", root);
+        const config = JSON.parse(await readFile(file, "utf8"));
+        config.routes = [
+          { src: "^/.*$", headers: SECURITY_HEADERS, continue: true },
+          ...(config.routes ?? []),
+        ];
+        await writeFile(file, JSON.stringify(config, null, "\t"), "utf8");
+        logger.info("security headers now cover prerendered pages");
       },
     },
   };
@@ -309,6 +337,7 @@ export default defineConfig({
       filter: (page) => !page.includes("/wishlist/~"),
     }),
     immutableAssets(),
+    securityHeaders(),
   ],
   markdown: {
     // Catppuccin's grounds are #eff1f5 and #303446 — a blue-lilac pair, and
