@@ -493,6 +493,12 @@ at **1200px** with `2rem 1.5rem 5rem` of padding and a `1.25rem` column gap.
 The home page ignores both and centres a single column in the viewport, with
 the language switcher alone in the top-right corner.
 
+**The Project Block.** `/projects` takes the 1200px container and no blobs:
+each project brings its own ground (`src/lib/projects.ts`), and its phones run
+out of the bottom of it. That ground is the one place a colour from outside the
+system is allowed. Every screenshot comes in both languages and both schemes,
+because a screenshot is interface too.
+
 **The Planet.** The home page has no blobs. Its avatar stands on a modelled
 globe (`src/client/planet.ts`): water is the page's glass, land is the accent,
 and the lights and flights are the travel log's own cities and legs. The dawn

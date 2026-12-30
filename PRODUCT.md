@@ -33,6 +33,8 @@ than a template with sections switched on.
 The rooms today:
 
 - `/` — who he is, and the way to the other rooms.
+- `/projects` — what he builds on his own, one large block each: the project's
+  screens on its own colour, what it is, and the way to it. First: Stakto.
 - `/travel` — the trip record: a map, headline counts, and five switchable
   views (timeline, countries, continents, stats, checklist).
 - `/wishlist` — real gifts, reservable by visitors, administered by Zach.
@@ -53,7 +55,7 @@ unusually deliberate for a personal site.
 
 - Each room has its own primary visitor, and that is what a surface optimizes
   for: `/wishlist` for friends and family, `/blog` for developers who arrived
-  from a link or search, `/travel` for Zach and for anyone curious, `/` for the
+  from a link or search, `/travel` for Zach and for anyone curious, `/` and `/projects` for the
   professional first impression, `/kit` for Zach alone.
 - The wishlist has a second, private mode: Zach signs in with a passkey at
   `/wishlist/~` to add, reorder, and edit items, manage per-item shop options
@@ -61,8 +63,9 @@ unusually deliberate for a personal site.
   substitutes for the passkey.
 - Visitors reserving a gift are not accounts. They are identified by a
   browser-side visitor id and may leave a message with the reservation.
-- Content ships two ways: blog posts are MDX files in the repo
-  (`src/data/blog/{en,ru}/`); travel data is JSON in `src/lib/travel/`; wishlist
+- Content ships several ways: blog posts are MDX files in the repo
+  (`src/data/blog/{en,ru}/`); travel data is JSON in `src/lib/travel/`;
+  projects are a typed list in `src/lib/projects.ts`; wishlist
   items live in Turso and are edited through the admin panel, never by hand.
 
 ## Capabilities and Constraints

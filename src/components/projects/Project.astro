@@ -1,0 +1,316 @@
+---
+import { getImage } from "astro:assets";
+import { Icon } from "astro-icon/components";
+import Button from "@components/kit/Button.astro";
+import type { Project } from "@lib/projects";
+
+interface Props {
+  project: Project;
+}
+
+const { project } = Astro.props;
+const { id, name, url, icon, tagline, about, facts, ground } = project;
+const LANGS = ["en", "ru"] as const;
+const WIDTHS = [280, 560, 804];
+// What the stylesheet below makes of a phone at each width of the page.
+const SIZES = "(max-width: 640px) 56vw, 272px";
+
+const screens = await Promise.all(
+  project.screens.map(async ({ images, alt }) => ({
+    alt,
+    images: await Promise.all(
+      LANGS.map(async (lang) => {
+        const [light, dark] = await Promise.all(
+          [images[lang].light, images[lang].dark].map((src) =>
+            getImage({ src, widths: WIDTHS, format: "webp" }),
+          ),
+        );
+        return { lang, light: light!, dark: dark! };
+      }),
+    ),
+  })),
+);
+---
+
+<article class="project" id={id} aria-labelledby={`${id}-name`}>
+  <div class="stage" style={`--from: ${ground[0]}; --to: ${ground[1]}`}>
+    {
+      screens.map(({ alt, images }) => (
+        <div class="phone">
+          {images.map(({ lang, light, dark }) => (
+            /* Both languages are in the page and one is display: none, which
+               a lazy image takes as a reason not to load. */
+            <picture class:list={["screen", `screen--${lang}`]}>
+              <source
+                media="(prefers-color-scheme: dark)"
+                srcset={dark.srcSet.attribute}
+                sizes={SIZES}
+              />
+              <img
+                src={light.src}
+                srcset={light.srcSet.attribute}
+                sizes={SIZES}
+                width={light.attributes.width}
+                height={light.attributes.height}
+                alt={alt[lang]}
+                loading="lazy"
+                decoding="async"
+              />
+            </picture>
+          ))}
+        </div>
+      ))
+    }
+  </div>
+
+  <header class="masthead">
+    <img class="icon" src={icon.src} width="64" height="64" alt="" />
+    <div class="titles">
+      <h2 id={`${id}-name`}>{name}</h2>
+      <p class="tagline" data-en={tagline.en} data-ru={tagline.ru}>
+        {tagline.en}
+      </p>
+    </div>
+    <Button
+      href={url}
+      variant="primary"
+      size="lg"
+      class="visit"
+      target="_blank"
+      rel="noopener"
+    >
+      {new URL(url).host}
+      <Icon name="arrow-up-right" aria-hidden="true" />
+    </Button>
+  </header>
+
+  <div class="details">
+    <div class="about">
+      {about.map((text) => <p data-en={text.en} data-ru={text.ru}>{text.en}</p>)}
+    </div>
+    <dl class="facts">
+      {
+        facts.map(({ label, value }) => (
+          <div>
+            <dt data-en={label.en} data-ru={label.ru}>
+              {label.en}
+            </dt>
+            <dd data-en={value.en} data-ru={value.ru}>
+              {value.en}
+            </dd>
+          </div>
+        ))
+      }
+    </dl>
+  </div>
+</article>
+
+<style>
+  .project {
+    /* A link to one project lands under the pinned header, not behind it. */
+    scroll-margin-top: calc(var(--sticky-header-offset, 5.5rem) + 0.5rem);
+  }
+
+  /* The project's own ground, not the site's accent: this is its colour, and
+     the one place on the page that is allowed to be loud. The phones run out
+     of the bottom of it, so what shows is the top of each screen, which is
+     where an app says what it is. */
+  .stage {
+    --phone: 17rem;
+    position: relative;
+    height: 29rem;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 2rem;
+    overflow: hidden;
+    border-radius: 20px;
+    background: linear-gradient(var(--from), var(--to));
+  }
+
+  .phone {
+    flex: none;
+    box-sizing: border-box;
+    width: var(--phone);
+    margin-top: 6.5rem;
+    padding: 0.4rem;
+    border-radius: 2.9rem;
+    background: #0d0b0d;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.16),
+      0 1.5rem 3.5rem rgba(64, 12, 30, 0.38);
+    animation: rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.12s backwards;
+  }
+
+  .phone:nth-child(2) {
+    margin-top: 3rem;
+    animation-delay: 0s;
+  }
+
+  .screen,
+  .screen img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .screen img {
+    margin: 0;
+    border-radius: 2.5rem;
+  }
+
+  .screen--ru,
+  :global(html.lang-ru) .screen--en {
+    display: none;
+  }
+
+  :global(html.lang-ru) .screen--ru {
+    display: block;
+  }
+
+  @keyframes rise {
+    from {
+      translate: 0 4rem;
+      opacity: 0;
+    }
+  }
+
+  .masthead {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 1.5rem;
+  }
+
+  .icon {
+    flex: none;
+    width: 4rem;
+    height: 4rem;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .titles {
+    flex: 1;
+    min-width: 0;
+  }
+
+  h2 {
+    margin: 0;
+    color: var(--ink-strong);
+  }
+
+  .tagline {
+    margin: 0.15rem 0 0;
+    color: var(--ink-muted);
+    line-height: 1.4;
+  }
+
+  .masthead :global(.visit svg) {
+    width: 1em;
+    height: 1em;
+  }
+
+  .details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    gap: 1.5rem 4rem;
+    align-items: start;
+    margin-top: 1.5rem;
+  }
+
+  .about {
+    max-width: 38rem;
+  }
+
+  .about p {
+    margin: 0;
+    color: var(--ink-body);
+    text-wrap: pretty;
+  }
+
+  .about p + p {
+    margin-top: 1rem;
+  }
+
+  .facts {
+    margin: 0;
+  }
+
+  .facts > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  .facts > div:first-child {
+    padding-top: 0.2rem;
+  }
+
+  .facts > div:last-child {
+    border-bottom: none;
+  }
+
+  dt {
+    color: var(--ink-muted);
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ink-strong);
+    text-align: right;
+  }
+
+  @media (max-width: 768px) {
+    .details {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .stage {
+      --phone: 56vw;
+      height: 92vw;
+      gap: 1rem;
+    }
+
+    .phone {
+      margin-top: 21vw;
+      padding: 0.3rem;
+      border-radius: 9.4vw;
+    }
+
+    .phone:nth-child(2) {
+      margin-top: 9vw;
+    }
+
+    .screen img {
+      border-radius: 8.4vw;
+    }
+
+    .masthead {
+      flex-wrap: wrap;
+    }
+
+    .icon {
+      width: 3.5rem;
+      height: 3.5rem;
+    }
+
+    .masthead :global(.visit) {
+      width: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .phone {
+      animation: none;
+    }
+  }
+</style>

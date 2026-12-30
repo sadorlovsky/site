@@ -1,0 +1,62 @@
+---
+import PageLayout from "@layouts/PageLayout.astro";
+import PageHeader from "@components/PageHeader.astro";
+import LangInit from "@components/LangInit.astro";
+import Project from "@components/projects/Project.astro";
+import { projects } from "@lib/projects";
+
+export const prerender = true;
+---
+
+<PageLayout title="Projects — Zach" description="Things I build on my own">
+  <LangInit />
+
+  <main id="main" class="container lang-content">
+    <PageHeader
+      pageTitle={{ en: "Projects", ru: "Проекты" }}
+      subtitle={{
+        en: "Things I build on my own",
+        ru: "То, что я делаю сам",
+      }}
+      langSwitcher="lang"
+      condenseOnScroll
+    />
+
+    <div class="projects">
+      {projects.map((project) => <Project project={project} />)}
+    </div>
+  </main>
+</PageLayout>
+
+<style>
+  /* The wide container: what fills this page is pictures, not prose, and the
+     prose under them keeps a measure of its own. No blobs behind it either —
+     each project brings its own colour. */
+  .container {
+    min-height: 100vh;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 5rem;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .projects {
+    display: flex;
+    flex-direction: column;
+    gap: 5rem;
+    margin-top: 0.5rem;
+  }
+
+  @media (max-width: 640px) {
+    .container {
+      padding: 1.5rem 1rem 3rem;
+    }
+
+    .projects {
+      gap: 3.5rem;
+    }
+  }
+</style>

@@ -75,6 +75,7 @@ src/
 │   ├── admin/       # Auth, WebAuthn, crypto, R2, rate-limit, ISR revalidation
 │   ├── travel/      # Countries and trip stats (has the repo's unit tests)
 │   ├── blog.ts      # Post collection helpers
+│   ├── projects.ts  # What /projects shows; screenshots in src/assets/projects/
 │   ├── wishlist.ts  # Items, options, prices, categories
 │   └── i18n.ts      # Internationalization
 ├── data/blog/       # Blog content (en/, ru/)

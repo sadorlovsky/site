@@ -130,9 +130,17 @@ function isActive(href: string): boolean {
       padding: 0.35rem;
     }
 
+    /* Four rooms with Russian names fill a phone from edge to edge, so the air
+       around the words is what the screen has left over. */
     .dock-item {
-      padding: 0.45rem 0.85rem;
+      padding: 0.45rem clamp(0.4rem, 5vw - 0.55rem, 0.85rem);
       font-size: 0.9rem;
+    }
+  }
+
+  @media (max-width: 350px) {
+    .dock-item {
+      font-size: 0.8rem;
     }
   }
 
