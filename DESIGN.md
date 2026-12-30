@@ -263,7 +263,7 @@ stands alone; moving only the end separates the stops further than that did
 
 - **Sunset Rose** (`rgb(234, 96, 144)`) and **Sunset Coral** (`rgb(237, 91, 42)`)
   — the accent itself, bright. It is a surface and a light: ambient blobs,
-  glows, coloured shadows, the morphing shape, the sliding lozenge, every button
+  glows, coloured shadows, the planet's land, the sliding lozenge, every button
   ground, and large display type. They measure 3.02:1 and 3.24:1 on the light
   page, which clears the 3:1 that 24px-and-up text and UI components need, and
   5.50:1 and 5.13:1 on the dark page. The rose sits 0.7% lower in lightness than
@@ -492,6 +492,20 @@ cap at **800px** with `1em` of side padding. Grid surfaces — the wishlist — 
 at **1200px** with `2rem 1.5rem 5rem` of padding and a `1.25rem` column gap.
 The home page ignores both and centres a single column in the viewport, with
 the language switcher alone in the top-right corner.
+
+**The Planet.** The home page has no blobs. Its avatar stands on a modelled
+globe (`src/client/planet.ts`): water is the page's glass, land is the accent,
+and the lights and flights are the travel log's own cities and legs. The dawn
+behind the horizon does the blobs' job of giving the glass something warm to
+catch. CSS places the ball and shades a plain one; WebGL draws over it, so a
+browser without WebGL loses the detail and not the composition. Labels over it
+take `--ink-strong`, because the ground under them moves.
+
+**The Figure.** Zach himself is solid too (`src/client/figure.ts`), built to
+the proportions of `Avatar.astro`, which stays underneath as the fallback. He
+follows the cursor, blinks, takes a sip of his coffee every quarter of a minute
+or so, hops when poked, and runs to keep his footing when the planet is spun —
+either of which puts the cup down early. Under reduced motion he stands still.
 
 Spacing is a rem rhythm rather than a token scale: `0.25 / 0.5 / 0.75 / 1 /
 1.25 / 1.5 / 2 / 3rem`. `0.75rem` is load-bearing — it is the **row inset**,
@@ -765,8 +779,8 @@ composite chrome, `0.4s` cards and lifts, `1.5s` decays. Ambient blob drifts run
 movement through space, so the system sorts its motion by what each piece is
 doing and treats the three kinds differently:
 
-1. **Decorative loops** — drifting blobs, the morphing shape, spinning
-   gradients. Nothing starts them and nothing ends them, so there is no state
+1. **Decorative loops** — drifting blobs, the turning planet and its flights,
+   spinning gradients. Nothing starts them and nothing ends them, so there is no state
    for them to explain. They stop.
 2. **Movement that is feedback** — a card lifting, a button rising, an
    indicator growing into place, an arrow nudging. The journey goes and the

@@ -5,6 +5,8 @@ import Avatar from "@components/Avatar.astro";
 import Dock from "@components/Dock.astro";
 import LangInit from "@components/LangInit.astro";
 import LangSwitcher from "@components/LangSwitcher.astro";
+import citiesData from "@lib/travel/cities.json";
+import tripsData from "@lib/travel/trips.json";
 
 const navItems = [
   { href: "/travel", en: "Travel", ru: "Путешествия" },
@@ -13,6 +15,36 @@ const navItems = [
 ];
 
 export const prerender = true;
+
+// The planet's two facts: where I have been, and the order I went in. Only the
+// legs inside one trip — what lay between two trips is not in the log, and a
+// flight nobody took has no business being drawn.
+const coordinates = citiesData as unknown as Record<string, [number, number]>;
+const names = [
+  ...new Set(
+    tripsData.flatMap((trip) => trip.destinations.flatMap((d) => d.cities)),
+  ),
+].filter((name) => name in coordinates);
+
+const MIN_LEG = 6; // Degrees; anything shorter is a train ride at this scale
+const legs = tripsData.flatMap((trip) => {
+  const stops = trip.destinations
+    .flatMap((d) => d.cities)
+    .filter((name) => name in coordinates);
+  return stops.slice(1).flatMap((name, i) => {
+    const [a, b] = [coordinates[stops[i]!]!, coordinates[name]!];
+    const far = Math.hypot(
+      (b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180),
+      b[1] - a[1],
+    );
+    return far < MIN_LEG ? [] : [[names.indexOf(stops[i]!), names.indexOf(name)]];
+  });
+});
+
+const route = JSON.stringify({
+  cities: names.map((name) => coordinates[name]!.map((v) => +v.toFixed(1))),
+  legs,
+});
 
 const personSchema = {
   "@context": "https://schema.org",
@@ -31,20 +63,14 @@ const personSchema = {
   <LangInit />
   <script type="application/ld+json" set:html={JSON.stringify(personSchema)} />
   <main id="main">
-    <div class="blob blob-1"></div>
-    <div class="blob blob-2"></div>
+    <canvas class="planet-canvas" aria-hidden="true"></canvas>
 
     <div class="lang-corner">
       <LangSwitcher storageKey="lang" />
     </div>
 
-    <div class="content">
-      <div class="profile-picture">
-        <div class="shape"></div>
-        <Avatar class="picture" />
-      </div>
-
-      <div class="info lang-content">
+    <div class="content lang-content">
+      <div class="intro">
         <h1>Zach</h1>
         <p
           class="bio"
@@ -53,10 +79,16 @@ const personSchema = {
         >
           Software engineer & traveler
         </p>
+      </div>
 
-        <div class="dock-wrap">
-          <Dock items={navItems} />
-        </div>
+      <div class="stage">
+        <div class="planet" data-route={route}></div>
+        <Avatar class="picture" aria-hidden="true" />
+        <canvas class="figure-canvas" aria-hidden="true"></canvas>
+      </div>
+
+      <div class="ways">
+        <Dock items={navItems} />
 
         <div class="social-links">
           <a
@@ -111,108 +143,117 @@ const personSchema = {
   /* On the switcher and not on its wrapper: a transform on an ancestor resets
      the backdrop root and takes the glass blur with it. */
   .lang-corner :global(.lang-switcher) {
-    animation: fadeInUp 0.8s ease-out 0.35s both;
+    animation: fadeInUp 0.8s ease-out 0.35s backwards;
   }
 
-  /* Ambient background blobs */
-  .blob {
-    position: fixed;
-    border-radius: 50%;
-    filter: blur(80px);
-    pointer-events: none;
-    z-index: 0;
+  /* The planet, drawn by @client/planet.ts. It covers the whole page because
+     the dawn over its horizon does; everything the page says sits above it. */
+  .planet-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 0.9s ease-out;
+    /* A finger dragging sideways turns the globe, and one going up or down
+       still scrolls the page. */
+    touch-action: pan-y;
   }
 
-  .blob-1 {
-    width: 500px;
-    height: 500px;
-    background: var(--accent-gradient);
-    top: -200px;
-    right: -150px;
-    opacity: 0.2;
-    animation: float1 12s ease-in-out infinite;
+  :global(.planet-ready) .planet-canvas {
+    opacity: 1;
   }
 
-  .blob-2 {
-    width: 400px;
-    height: 400px;
-    background: var(--accent-gradient-mirror);
-    bottom: -150px;
-    left: -100px;
-    opacity: 0.15;
-    animation: float2 15s ease-in-out infinite;
-  }
-
-  @keyframes float1 {
-    0%,
-    100% {
-      transform: translate(0, 0) scale(1);
-    }
-    50% {
-      transform: translate(-40px, 40px) scale(1.1);
-    }
-  }
-
-  @keyframes float2 {
-    0%,
-    100% {
-      transform: translate(0, 0) scale(1);
-    }
-    50% {
-      transform: translate(30px, -30px) scale(1.05);
-    }
-  }
-
+  /* Clicks meant for the globe fall through the column to the canvas. */
   .content {
     position: relative;
     z-index: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2rem;
+    padding-block: 4.5rem 2.5rem;
+    pointer-events: none;
   }
 
-  .profile-picture {
+  .content :global(a) {
+    pointer-events: auto;
+  }
+
+  .intro {
+    text-align: center;
+    animation: fadeInUp 0.8s ease-out 0.2s backwards;
+  }
+
+  .stage {
+    --planet: clamp(38rem, 84vw, 72rem);
     position: relative;
-    width: 20rem;
-    height: 20rem;
-    display: flex;
-    justify-content: center;
-  }
-
-  .shape {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background-image: linear-gradient(
-      90deg,
-      var(--accent-start) 25%,
-      var(--accent-end) 87.5%
-    );
-    background-size: 200% 200%;
-    animation:
-      morph 8s cubic-bezier(0.68, -0.6, 0.32, 1.6) infinite both alternate,
-      spin 12s ease-in-out infinite alternate,
-      gradient 7s ease-in-out infinite;
-    z-index: 0;
+    height: 18rem;
+    margin-top: 1.75rem;
   }
 
   .picture {
+    position: relative;
+    display: block;
     height: 100%;
-    z-index: 1;
+    width: auto;
   }
 
-  .info {
-    text-align: center;
-    animation: fadeInUp 0.8s ease-out 0.2s both;
+  /* The solid figure, over the drawing it replaces. The box is 4.6 by 7 of the
+     figure's own units with half of one below the soles, and the drawing is
+     5.71 of them tall — figure.ts holds the same numbers. The extra is room to
+     run and to hop. */
+  .figure-canvas {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% * (0.08 - 0.5) / 5.71);
+    height: calc(100% * 7 / 5.71);
+    aspect-ratio: 4.6 / 7;
+    translate: -50% 0;
+    opacity: 0;
+    transition: opacity 0.5s ease-out;
+    pointer-events: auto;
+    touch-action: pan-y;
+  }
+
+  :global(.figure-ready) .figure-canvas {
+    opacity: 1;
+  }
+
+  :global(.figure-ready) .picture {
+    opacity: 0;
+    transition: opacity 0.5s ease-out 0.2s;
+  }
+
+  /* The planet's place and size, which the canvas reads from here, and a plain
+     lit ball that stands in until it draws — or for good, without WebGL. The
+     horizon runs just above his soles, so he stands on it and not behind it. */
+  .planet {
+    position: absolute;
+    top: calc(100% - 0.55rem);
+    left: 50%;
+    width: var(--planet);
+    aspect-ratio: 1;
+    margin-left: calc(var(--planet) / -2);
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 38% 8%,
+      light-dark(#fff, #3a2a33),
+      light-dark(#eeedf6, #1c181c) 45%,
+      transparent 72%
+    );
+    box-shadow: 0 -0.5rem 5rem -1rem var(--accent-start);
+    transition: opacity 0.9s ease-out;
+  }
+
+  :global(.planet-ready) .planet {
+    opacity: 0;
   }
 
   h1 {
-    font-size: clamp(2rem, 6vw, 3rem);
+    font-size: clamp(2.5rem, 7vw, 4rem);
     font-weight: 700;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.04em;
+    line-height: 1;
     margin: 0;
     background: var(--accent-gradient-display);
     -webkit-background-clip: text;
@@ -223,14 +264,25 @@ const personSchema = {
   .bio {
     font-size: clamp(1rem, 2.5vw, 1.2rem);
     color: var(--ink-muted);
-    margin: 0.5rem 0 0 0;
+    margin: 0.6rem 0 0 0;
     font-weight: 400;
   }
 
-  /* Glass dock entrance (dock styles live in Dock.astro) */
-  .dock-wrap {
-    margin-top: 1.75rem;
-    animation: fadeInUp 0.8s ease-out 0.35s both;
+  /* The two rows of ways out, floating over the globe. `backwards` and not
+     `both`: a finished animation that still holds opacity makes this the
+     backdrop root, and the glass inside would have nothing to blur. */
+  .ways {
+    margin-top: 3.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    animation: fadeInUp 0.8s ease-out 0.35s backwards;
+  }
+
+  /* Muted ink is measured against the page. Here there is a coral continent
+     going by under the glass, so the labels take the next ink up. */
+  .ways :global(.dock-item:not(.is-active)) {
+    color: var(--ink-strong);
   }
 
   /* Social links */
@@ -248,21 +300,18 @@ const personSchema = {
     justify-content: center;
     width: 2.5rem;
     height: 2.5rem;
-    color: var(--ink-muted);
+    color: var(--ink-strong);
     border-radius: 50%;
     /* isolation, so the two layers below can sit at negative z-index behind
        the icon without falling through to the page. */
     position: relative;
     isolation: isolate;
-    transition:
-      color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 340ms cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 340ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  /* The light. It is the page's own ambient blobs at pocket size — same
-     accent, same blur, same overflow past the shape that casts it — which is
-     why a button lighting up reads as this page rather than as a hover
-     effect. Kept at 0.4: at full strength it competes with the dock above,
+  /* The light. It is the dawn on the horizon at pocket size — same accent,
+     same overflow past the shape that casts it — which is why a button
+     lighting up reads as this page rather than as a hover effect. Kept at 0.4: at full strength it competes with the dock above,
      and the row of links is not the page's primary way out. */
   .social-links a::before {
     content: "";
@@ -285,8 +334,8 @@ const personSchema = {
       transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  /* The glass under the light, which is what keeps the button a button: at
-     this glow strength the light alone would not describe a shape. */
+  /* The glass under the light. Always there, because what is behind these
+     icons moves: a bare one would be lost each time land came round. */
   .social-links a::after {
     content: "";
     position: absolute;
@@ -295,17 +344,12 @@ const personSchema = {
     border-radius: 50%;
     background-color: var(--glass-bg);
     backdrop-filter: var(--glass-filter);
-    box-shadow: var(--glass-rim-lit);
-    opacity: 0;
-    transform: scale(0.82);
-    transition:
-      opacity 140ms linear,
-      transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: var(--glass-rim);
+    transition: box-shadow 140ms linear;
   }
 
   .social-links a:hover,
   .social-links a:focus-visible {
-    color: var(--ink-strong);
     transform: scale(1.08);
   }
 
@@ -317,8 +361,7 @@ const personSchema = {
 
   .social-links a:hover::after,
   .social-links a:focus-visible::after {
-    opacity: 1;
-    transform: scale(1);
+    box-shadow: var(--glass-rim-lit);
   }
 
   .social-links svg {
@@ -337,55 +380,11 @@ const personSchema = {
     }
   }
 
-  @keyframes morph {
-    0% {
-      border-radius: 40% 60% 60% 40% / 60% 30% 70% 40%;
-    }
-    100% {
-      border-radius: 63% 37% / 44% 45% 55% 56%;
-    }
-  }
-
-  /* The individual `rotate` property, not a transform: shape-follow.ts owns
-     `transform` on this element, and an animation on the same property would
-     win against it every frame. The two compose instead. */
-  @keyframes spin {
-    to {
-      rotate: 1turn;
-    }
-  }
-
-  @keyframes gradient {
-    0% {
-      background-position: 7% 0%;
-    }
-    50% {
-      background-position: 94% 100%;
-    }
-    100% {
-      background-position: 7% 0%;
-    }
-  }
-
-  /* Reduced motion */
+  /* Reduced motion. The planet stands still, and turns only by hand. */
   @media (prefers-reduced-motion: reduce) {
-    .blob-1,
-    .blob-2 {
-      animation: none;
-    }
-
-    .info,
+    .intro,
+    .ways,
     .lang-corner :global(.lang-switcher) {
-      animation: none;
-    }
-
-    .shape {
-      animation: none;
-      border-radius: 50%;
-    }
-
-    .dock-wrap {
-      transition: none;
       animation: none;
     }
 
@@ -393,8 +392,7 @@ const personSchema = {
        for less motion still needs to know which button is under the pointer.
        What goes is the travel: nothing scales, nothing grows. */
     .social-links a {
-      animation: none;
-      transition: color 180ms linear;
+      transition: none;
     }
 
     .social-links a:hover,
@@ -403,11 +401,8 @@ const personSchema = {
     }
 
     .social-links a::before,
-    .social-links a::after,
     .social-links a:hover::before,
-    .social-links a:focus-visible::before,
-    .social-links a:hover::after,
-    .social-links a:focus-visible::after {
+    .social-links a:focus-visible::before {
       transform: none;
       transition: opacity 140ms linear;
     }
@@ -415,38 +410,37 @@ const personSchema = {
 
   /* Mobile adjustments */
   @media (max-width: 480px) {
-    .blob-1 {
-      width: 300px;
-      height: 300px;
-      top: -100px;
-      right: -100px;
+    .stage {
+      height: 15rem;
     }
 
-    .blob-2 {
-      width: 250px;
-      height: 250px;
-      bottom: -100px;
-      left: -80px;
-    }
-
-    .profile-picture {
-      width: 16rem;
-      height: 16rem;
-    }
-
-    .content {
-      gap: 1.5rem;
-    }
-
-    .dock-wrap {
-      margin-top: 1.25rem;
+    .ways {
+      margin-top: 2.75rem;
     }
 
     .social-links {
       margin-top: 1rem;
     }
   }
+
+  /* A phone on its side, or a very short one: the horizon is the point of the
+     page, so everything gives way until it is on the first screen. */
+  @media (max-height: 620px) {
+    .content {
+      padding-block: 1.5rem;
+    }
+
+    .stage {
+      height: clamp(8rem, 42vh, 15rem);
+      margin-top: 1rem;
+    }
+
+    .ways {
+      margin-top: 1.75rem;
+    }
+  }
 </style>
 
 <script src="@client/eye-moving.ts"></script>
-<script src="@client/shape-follow.ts"></script>
+<script src="@client/planet.ts"></script>
+<script src="@client/figure.ts"></script>

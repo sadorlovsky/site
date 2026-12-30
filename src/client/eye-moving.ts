@@ -148,6 +148,9 @@ function animate() {
 }
 
 function handlePointerMove(e: MouseEvent | TouchEvent) {
+  // The drawing is hidden under the solid figure, whose eyes are its own.
+  if (document.documentElement.classList.contains("figure-ready")) return;
+
   // Get coordinates from mouse or touch event
   const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
   const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;

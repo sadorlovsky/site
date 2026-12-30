@@ -85,6 +85,7 @@ src/
 db/migrations/       # Generated SQL, applied in order — never edited by hand
 scripts/db/          # migrate, seed, and the build-skip check Vercel runs
 scripts/images/      # backfill: the derivatives an upload would have made
+scripts/home/        # land-sdf: redraws the coastline the home page's planet uses
 ```
 
 ## Path Aliases
