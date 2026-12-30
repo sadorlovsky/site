@@ -3,6 +3,8 @@ import { Icon } from "astro-icon/components";
 import PageLayout from "@layouts/PageLayout.astro";
 import Avatar from "@components/Avatar.astro";
 import Dock from "@components/Dock.astro";
+import LangInit from "@components/LangInit.astro";
+import LangSwitcher from "@components/LangSwitcher.astro";
 
 const navItems = [
   { href: "/travel", en: "Travel", ru: "Путешествия" },
@@ -26,10 +28,15 @@ const personSchema = {
 ---
 
 <PageLayout title="Zach">
+  <LangInit />
   <script type="application/ld+json" set:html={JSON.stringify(personSchema)} />
   <main id="main">
     <div class="blob blob-1"></div>
     <div class="blob blob-2"></div>
+
+    <div class="lang-corner">
+      <LangSwitcher storageKey="lang" />
+    </div>
 
     <div class="content">
       <div class="profile-picture">
@@ -37,9 +44,15 @@ const personSchema = {
         <Avatar class="picture" />
       </div>
 
-      <div class="info">
+      <div class="info lang-content">
         <h1>Zach</h1>
-        <p class="bio">Software engineer & traveler</p>
+        <p
+          class="bio"
+          data-en="Software engineer & traveler"
+          data-ru="Разработчик и путешественник"
+        >
+          Software engineer & traveler
+        </p>
 
         <div class="dock-wrap">
           <Dock items={navItems} />
@@ -84,6 +97,21 @@ const personSchema = {
     min-height: 100vh;
     position: relative;
     overflow: hidden;
+  }
+
+  /* The same corner the switcher keeps on every other page. This page has no
+     header row to hold it, so it is pinned to the viewport's edge instead. */
+  .lang-corner {
+    position: absolute;
+    top: max(0.75rem, env(safe-area-inset-top, 0px));
+    right: 0.75rem;
+    z-index: 2;
+  }
+
+  /* On the switcher and not on its wrapper: a transform on an ancestor resets
+     the backdrop root and takes the glass blur with it. */
+  .lang-corner :global(.lang-switcher) {
+    animation: fadeInUp 0.8s ease-out 0.35s both;
   }
 
   /* Ambient background blobs */
@@ -346,7 +374,8 @@ const personSchema = {
       animation: none;
     }
 
-    .info {
+    .info,
+    .lang-corner :global(.lang-switcher) {
       animation: none;
     }
 

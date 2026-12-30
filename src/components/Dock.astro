@@ -35,7 +35,9 @@ function isActive(href: string): boolean {
 <nav
   class:list={["dock", { "dock--bare": bare, "liquid-glass": !bare }, className]}
   data-dock
-  aria-label="Site"
+  aria-label={lang === "ru" ? "Разделы сайта" : "Site"}
+  data-aria-label-en="Site"
+  data-aria-label-ru="Разделы сайта"
 >
   <span class="dock-indicator" aria-hidden="true"></span>
   {

@@ -490,7 +490,8 @@ their margins change at 768px.
 Two containers govern the site. Reading surfaces — the blog, the travel views —
 cap at **800px** with `1em` of side padding. Grid surfaces — the wishlist — cap
 at **1200px** with `2rem 1.5rem 5rem` of padding and a `1.25rem` column gap.
-The home page ignores both and centres a single column in the viewport.
+The home page ignores both and centres a single column in the viewport, with
+the language switcher alone in the top-right corner.
 
 Spacing is a rem rhythm rather than a token scale: `0.25 / 0.5 / 0.75 / 1 /
 1.25 / 1.5 / 2 / 3rem`. `0.75rem` is load-bearing — it is the **row inset**,
