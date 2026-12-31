@@ -66,7 +66,7 @@ uniform vec3 uRose, uCoral;
 uniform float uDark;
 
 const float SKIN = 1., EYE = 2., BROW = 3., CAP = 4., HOODIE = 5., PANTS = 6.,
-  SOCK = 7., SHOE = 8., POD = 9., CUP = 10., STRAP = 11., CORD = 12., BRIM = 13., WATCH = 14.;
+  SOCK = 7., SHOE = 8., POD = 9., CUP = 10., STRAP = 11., CORD = 12., BRIM = 13., WATCH = 14., TEE = 15.;
 
 vec3 turnY(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z); }
 vec3 turnX(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
@@ -106,6 +106,10 @@ float slab(vec3 p, vec3 b, float r) {
   return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r;
 }
 
+// How far outside the outline of the hoodie's pocket, seen from the front.
+float pocketEdge(vec3 q) {
+  return max(abs(q.y - 1.99) - .2, (abs(q.x) - .4 + max(q.y - 1.93, 0.) * .75) * .8);
+}
 vec3 bodySpace(vec3 p) { p.y -= uRoot.y; return turnY(p, uRoot.x); }
 vec3 headSpace(vec3 q) {
   q -= vec3(0., 3.2 + uRoot.z, 0.);
@@ -172,10 +176,22 @@ vec2 body(vec3 q) {
     vec3 t = vec3(q.x, q.y - breath * .5, q.z / .84);
     float torso = limb(t, vec3(0., 1.98, 0.), vec3(0., 2.72, 0.), .53 + breath * .3, .4) * .84;
     torso = max(torso, 1.62 - q.y);
+    vec3 c = vec3(abs(q.x), q.yz);
+    // A tee in the open neck. The hood's edges lie over where it stops.
+    float tee = max(max(torso - .012, (c.x - (q.y - 2.6 - breath) * .8) * .78), -q.z);
+    // The pocket across the belly, cut away at the slant where hands go in.
+    float pocket = max(max(torso - .03, pocketEdge(q)), -q.z);
     torso = smin(torso, length(vec2(length(t.xz) - .5, q.y - 1.68)) - .055, .06);
-    vec3 n = turnX(q - vec3(0., 3.02 + breath, -.06), -.28);
-    torso = smin(torso, length(vec2(length(n.xz) - .35, n.y)) - .14, .1);
-    torso = smin(torso, egg(q - vec3(0., 2.86, -.44), vec3(.36, .3, .2)), .12);
+    // The hood, thrown back: one soft roll that comes from behind the neck,
+    // over the shoulders and down to a point in front, and the bag of it behind.
+    vec3 h = c - vec3(0., breath, 0.);
+    float hood = smin(
+      limb(h, vec3(0., 3., -.4), vec3(.37, 2.95, -.1), .17, .14),
+      limb(h, vec3(.37, 2.95, -.1), vec3(.29, 2.85, .24), .14, .105), .1);
+    hood = smin(hood, limb(h, vec3(.29, 2.85, .24), vec3(.02, 2.62, .41), .105, .06), .08);
+    hood = smin(hood, egg(h - vec3(0., 2.82, -.46), vec3(.46, .27, .2)), .14);
+    hood = smin(hood, limb(h, vec3(0., 2.72, -.5), vec3(0., 2.42, -.47), .17, .07), .2);
+    torso = min(smin(torso, hood, .05), pocket);
     // The arm that holds the cup, then the one that swings.
     vec3 a = foreSpace(q), g = gripSpace(q);
     float sleeves = limb(q, ${vec3(SHOULDER)} + vec3(0., breath, 0.), uBend, .19, .185);
@@ -186,8 +202,8 @@ vec2 body(vec3 q) {
     add(r, smin(torso, sleeves, .07), HOODIE);
 
     add(r, limb(q, vec3(0., 2.85, 0.), vec3(0., 3.4, .02), .24, .24), SKIN);
-    vec3 c = vec3(abs(q.x), q.yz);
-    add(r, limb(c, vec3(.17, 2.86, .4), vec3(.17, 2.5, .435), .018, .018), CORD);
+    add(r, tee, TEE);
+    add(r, limb(h, vec3(.115, 2.71, .45), vec3(.14, 2.36, .405), .018, .018), CORD);
 
     float arm = limb(a, ELBOW, WRIST, .11, .085);
     // The palm lies along the cup's side, four fingers go round the front of it
@@ -358,7 +374,16 @@ vec4 paint(vec3 p, float id) {
     return vec4(vec3(.1, .095, .1) * mix(.45, 1., smoothstep(.006, .02, seam)), .12);
   }
   if (id == BRIM) return vec4(.1, .094, .092, .1);
-  if (id == HOODIE) return vec4(vec3(.13, .123, .13) * (q.y < 1.74 ? .75 : 1.), .06);
+  if (id == HOODIE) {
+    vec3 c = vec3(.13, .123, .13);
+    // The hem is knitted in ribs.
+    if (q.y < 1.74) c *= .72 + .22 * sin(atan(q.x, q.z / .84) * 46.);
+    // Stitching round the pocket: black on black, its edge alone does not show.
+    float inside = pocketEdge(q);
+    if (q.z > .2 && abs(q.x) < .42) c += .1 * line(inside + .035, .004) + .05 * line(inside, .006);
+    return vec4(c, .06);
+  }
+  if (id == TEE) return vec4(.86, .85, .84, .05);
   if (id == PANTS) return vec4(mix(vec3(.092, .088, .096), vec3(.93), stripes(q)), .05);
   if (id == SOCK) return vec4(1., .4, .03, .08);
   if (id == POD) {
@@ -404,7 +429,7 @@ vec4 paint(vec3 p, float id) {
     }
     return vec4(c, 1.);
   }
-  if (id == CORD) return vec4(q.y > 2.82 || q.y < 2.53 ? vec3(.62) : vec3(.3), .3);
+  if (id == CORD) return vec4(q.y < 2.41 ? vec3(.62) : vec3(.3), .3);
   if (id == CUP) {
     vec3 k = gripSpace(q) - CUP_AT;
     vec3 c = vec3(.96, .95, .94);
