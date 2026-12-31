@@ -26,6 +26,7 @@ const HIP = 1.6;
 const MAX_SCALE = 2;
 
 type Vec = [number, number, number];
+type Mat = [...Vec, ...Vec, ...Vec]; // By columns
 
 // The arm with the cup, as it hangs. The shader draws forearm, watch, hand and
 // cup only ever like this; to drink, it is the space around them that is moved.
@@ -33,6 +34,12 @@ const ELBOW: Vec = [-0.8, 2.08, 0.1];
 const WRIST: Vec = [-0.33, 2.14, 0.56];
 const CUP: Vec = [-0.1, 2.27, 0.74];
 const SHOULDER: Vec = [-0.42, 2.74, 0];
+
+// The other arm is worked out from its angles, so its bones keep their length
+// whatever it is doing.
+const FREE_SHOULDER: Vec = [0.42, 2.74, 0];
+const UPPER_ARM = 0.67;
+const FOREARM = 0.4;
 
 const vec3 = (v: Vec) => `vec3(${v.map((n) => n.toFixed(3)).join(", ")})`;
 
@@ -50,10 +57,11 @@ uniform float uBlink;
 uniform vec3 uKnee[2], uAnkle[2];
 uniform float uToe[2];
 uniform vec3 uElbow, uWrist;
+uniform mat3 uHand;       // turns the free hand back to hanging straight down
 uniform vec3 uBend;       // the other elbow, the one that lifts the cup
 uniform mat3 uFore;       // and how its forearm is turned back to where it hangs
 uniform vec4 uCup;        // where the cup is, and its tilt toward the mouth
-uniform float uSip;       // 0 hanging, 1 at the mouth
+uniform float uReach;     // 0 arms by the body, 1 one of them well away from it
 uniform vec3 uRose, uCoral;
 uniform float uDark;
 
@@ -82,6 +90,16 @@ float limb(vec3 p, vec3 a, vec3 b, float ra, float rb) {
   vec3 pa = p - a, ba = b - a;
   float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
   return length(pa - ba * h) - mix(ra, rb, h);
+}
+// A finger bent round the cup's axis: mid is the angle its middle is at, span
+// how far it goes either way, both counted from the front toward +x.
+float curl(vec3 k, float mid, float span, float ring, float thick) {
+  float a = atan(k.x, k.z) - mid;
+  a -= 6.2831853 * floor(a / 6.2831853 + .5);
+  float c = clamp(a, -span, span), way = c / span;
+  vec3 on = vec3(sin(c + mid) * ring, 0., cos(c + mid) * ring);
+  // Thinner toward the tip, and a little fuller at the joints.
+  return length(k - on) - thick * (.94 - .1 * way + .05 * cos(way * 8.));
 }
 float slab(vec3 p, vec3 b, float r) {
   vec3 q = abs(p) - b + r;
@@ -148,7 +166,7 @@ vec2 body(vec3 q) {
   float breath = uRoot.z;
 
   // --- hoodie
-  float upper = length((q - vec3(0., 2.4, 0.)) * vec3(1., .85, 1.)) - 1.45 - uSip * .45;
+  float upper = length((q - vec3(0., 2.4, 0.)) * vec3(1., .85, 1.)) - 1.45 - uReach * .45;
   if (upper > .5) r.x = upper;
   else {
     vec3 t = vec3(q.x, q.y - breath * .5, q.z / .84);
@@ -172,17 +190,33 @@ vec2 body(vec3 q) {
     add(r, limb(c, vec3(.17, 2.86, .4), vec3(.17, 2.5, .435), .018, .018), CORD);
 
     float arm = limb(a, ELBOW, WRIST, .11, .085);
-    arm = smin(arm, egg(g - vec3(-.27, 2.16, .66), vec3(.1, .13, .11)), .06);
-    arm = smin(arm, limb(g, vec3(-.27, 2.24, .68), vec3(-.22, 2.38, .82), .045, .036), .04);
-    for (int i = 0; i < 3; i++) {
-      float y = 2.08 + float(i) * .075;
-      arm = min(arm, limb(g, vec3(-.25, y, .84), vec3(-.02, y - .01, .945), .042, .036));
+    // The palm lies along the cup's side, four fingers go round the front of it
+    // and the thumb goes up the back, toward him.
+    vec3 k = g - CUP_AT;
+    float grip = egg(turnY(k - vec3(-.195, -.105, -.045), -.3), vec3(.065, .145, .115));
+    grip = smin(grip, min(
+      limb(k, vec3(-.215, -.07, -.07), vec3(-.215, .05, -.085), .05, .042),
+      limb(k, vec3(-.215, .05, -.085), vec3(-.17, .15, -.11), .042, .034)), .04);
+    float fingers = 1e3;
+    for (int i = 0; i < 4; i++) {
+      float n = float(i), y = -.008 - n * .067;
+      // The middle one reaches furthest and the little one gives up early.
+      float tip = i == 0 ? .38 : i == 1 ? .56 : i == 2 ? .42 : .08;
+      float thick = i == 3 ? .032 : .037;
+      fingers = min(fingers, curl(k - vec3(0., y, 0.), (tip - 1.75) * .5, (tip + 1.75) * .5, .15 + y * .12 + thick * .75, thick));
     }
-    vec3 hand = uWrist + normalize(uWrist - uElbow) * .13;
-    arm = min(arm, smin(
-      limb(q, mix(uElbow, uWrist, .5), uWrist, .1, .08),
-      min(egg(q - hand, vec3(.085, .16, .1)),
-          limb(q, hand + vec3(-.03, .05, .06), hand + vec3(-.07, -.06, .13), .036, .03)), .05));
+    arm = smin(arm, smin(grip, fingers, .025), .06);
+    vec3 hand = uHand * (q - uWrist);
+    // Only the finger nearest the point is measured; the rest are its copies.
+    float which = clamp(floor(hand.z / .054 + 2.), 0., 3.);
+    float longer = which == 0. ? -.045 : which == 2. ? .015 : 0.;
+    vec3 f = hand - vec3(0., 0., (which - 1.5) * .054);
+    vec3 joint = vec3(-.012, -.235, 0.);
+    float loose = min(limb(f, vec3(0., -.13, 0.), joint, .036, .034),
+      limb(f, joint, vec3(-.05, -.305 - longer, 0.), .034, .028));
+    loose = smin(loose, egg(hand - vec3(0., -.1, 0.), vec3(.062, .12, .1)), .03);
+    loose = smin(loose, limb(hand, vec3(-.01, -.07, .06), vec3(-.04, -.17, .14), .04, .031), .03);
+    arm = min(arm, smin(limb(q, mix(uElbow, uWrist, .5), uWrist, .1, .075), loose, .05));
     add(r, arm, SKIN);
 
     vec3 w = a - mix(ELBOW, WRIST, .78);
@@ -198,7 +232,6 @@ vec2 body(vec3 q) {
     watch = min(watch, slab(u - vec3(-.108, 0., 0.), vec3(.012, .042, .017), .01));
     add(r, watch, WATCH);
 
-    vec3 k = g - CUP_AT;
     float girth = .15 + k.y * .12;
     float cup = max(length(k.xz) - girth, abs(k.y) - .29) * .95;
     cup = min(cup, max(length(k.xz) - .2, abs(k.y - .24) - .022) - .008);
@@ -498,6 +531,14 @@ const unit = (a: Vec) => add([0, 0, 0], a, 1 / Math.hypot(...a));
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const smooth = (k: number) => k * k * (3 - 2 * k);
 
+/** Which way a bone points: `out` to the side, then `forward` from hanging
+    straight down through level to up. */
+const limb = (out: number, forward: number): Vec => [
+  Math.sin(out),
+  -Math.cos(out) * Math.cos(forward),
+  Math.cos(out) * Math.sin(forward),
+];
+
 /** Where the elbow goes when the shoulder stays and the wrist is `wrist`,
     bending toward `pole`. */
 function bend(wrist: Vec, pole: Vec): Vec {
@@ -513,7 +554,7 @@ function bend(wrist: Vec, pole: Vec): Vec {
 }
 
 /** The shortest turn that takes direction `a` to `b`, by columns. */
-function turnBetween(a: Vec, b: Vec): number[] {
+function turnBetween(a: Vec, b: Vec): Mat {
   const v: Vec = [
     a[1] * b[2] - a[2] * b[1],
     a[2] * b[0] - a[0] * b[2],
@@ -558,7 +599,8 @@ async function start(canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
     bend: at("uBend"),
     fore: at("uFore"),
     cup: at("uCup"),
-    sip: at("uSip"),
+    hand: at("uHand"),
+    reach: at("uReach"),
     dark: at("uDark"),
   };
   gl.uniform3fv(at("uRose"), token("--accent-start"));
@@ -593,6 +635,8 @@ async function start(canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
   let heading = -1;
   let hop = 0; // Height, and the speed it is changing at
   let hopSpeed = 0;
+  let fling = 0; // The arms in a hop: 0 down, 1 thrown up, and past either end
+  let flingSpeed = 0;
   let sipAt = 5; // When he next fancies some coffee, and how it is going
   let raised = 0;
   let tipped = 0;
@@ -631,17 +675,18 @@ async function start(canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
     const lift =
       HIP - THIGH - SHIN - lowest + run * 0.07 * Math.abs(Math.sin(stride)) + hop;
 
-    const swing = -Math.sin(stride + Math.PI) * run;
-    const elbow = [
-      0.7 + hop * 0.35,
-      2.13 + hop * 0.5 + run * 0.05,
-      -0.02 - swing * 0.42,
-    ];
-    const wrist = [
-      0.62 + hop * 0.75 - run * 0.12,
-      1.76 + hop * 1.1 + run * 0.4,
-      0.1 + run * 0.32 - swing * 0.5,
-    ];
+    // The free arm goes with the leg across from it, which is the first one.
+    // Running shuts the elbow, and shuts it further as the hand comes forward;
+    // a hop throws the whole arm out to the side, hand up, for balance.
+    const swing = Math.sin(stride) * run;
+    const out = mix(0.43 - run * 0.16, 1.15, fling);
+    const forward = mix(-0.03 - run * 0.12 + swing * 0.75, 0.05, fling);
+    const flex = mix(0.35 + run * 1.15 + swing * 0.3, 2.35, fling);
+    const across = mix(-0.2 - run * 0.1, 0.8, fling);
+    const elbow = add(FREE_SHOULDER, limb(out, forward), UPPER_ARM);
+    elbow[1] += breath;
+    const fore = limb(across, forward + flex);
+    const wrist = add(elbow, fore, FOREARM);
 
     // Shut and open again inside a sixth of a second.
     const since = clock - blinkAt;
@@ -661,10 +706,14 @@ async function start(canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
     lips = turnY(turnX(turnZ(lips, -roll), -pitch), -yaw);
     lips = add(lips, [0, 3.2 + breath, 0]);
     const there = add(lips, turnX([0, 0.345, -0.13], -tilt), -1);
+    // Running, the cup gives against the bob of the body so the coffee stays
+    // level; in a hop it goes up with the other arm. It never tips.
+    const low = 1 - lift01;
+    const float = (-0.035 * run * Math.cos(stride * 2) + 0.16 * fling) * low;
     const cup: Vec = [
       mix(CUP[0], there[0], lift01),
-      mix(CUP[1], there[1], lift01),
-      mix(CUP[2], there[2], lift01) + Math.sin(lift01 * Math.PI) * 0.1,
+      mix(CUP[1], there[1], lift01) + float,
+      mix(CUP[2] - swing * 0.06, there[2], lift01) + Math.sin(lift01 * Math.PI) * 0.1,
     ];
     const grip = add(cup, turnX(add(WRIST, CUP, -1), -tilt));
     const hang = add(ELBOW, SHOULDER, -1);
@@ -681,7 +730,7 @@ async function start(canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
       turnBetween(unit(add(grip, joint, -1)), unit(add(WRIST, ELBOW, -1))),
     );
     gl.uniform4f(u.cup, ...cup, tilt);
-    gl.uniform1f(u.sip, lift01);
+    gl.uniform1f(u.reach, clamp(Math.max(lift01, fling), 0, 1.3));
 
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(u.size, canvas.width, canvas.height);
@@ -698,6 +747,14 @@ async function start(canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
     gl.uniform1fv(u.toe, toes);
     gl.uniform3fv(u.elbow, elbow);
     gl.uniform3fv(u.wrist, wrist);
+    // Thrown up, the hand also turns its palm to whoever poked him.
+    const [a, b, c, d, e, f, g, h, i] = turnBetween(fore, [0, -1, 0]);
+    const palm = fling * 1.2;
+    gl.uniformMatrix3fv(u.hand, false, [
+      ...turnY([a, b, c], palm),
+      ...turnY([d, e, f], palm),
+      ...turnY([g, h, i], palm),
+    ]);
     gl.uniform1f(u.dark, scheme.matches ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -739,6 +796,12 @@ async function start(canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
       hopSpeed -= 13 * dt;
       if (hop <= 0) hop = hopSpeed = 0;
     }
+
+    // On a spring and not tied to his height, so the arms fly up as he leaves
+    // the ground, are still up as he lands, and drop a little too far after.
+    flingSpeed += ((hop > 0 ? 1 : 0) - fling) * 190 * dt;
+    flingSpeed *= Math.exp(-15 * dt);
+    fling += flingSpeed * dt;
 
     // Up, tip, swallow, and back the way it came. Being poked or having to run
     // puts the cup down early, and nobody starts a sip while running.
