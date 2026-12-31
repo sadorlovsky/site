@@ -494,12 +494,12 @@ The home page ignores both and centres a single column in the viewport, with
 the language switcher alone in the top-right corner.
 
 **The Planet.** The home page has no blobs. Its avatar stands on a modelled
-globe (`src/client/planet.ts`): water is the page's glass, land is the accent,
-and the lights and flights are the travel log's own cities and legs. The dawn
-behind the horizon does the blobs' job of giving the glass something warm to
-catch. CSS places the ball and shades a plain one; WebGL draws over it, so a
-browser without WebGL loses the detail and not the composition. Labels over it
-take `--ink-strong`, because the ground under them moves.
+globe (`src/client/planet.ts`): water is the page's glass and land is the
+accent, with nothing marked on it. The dawn behind the horizon does the blobs'
+job of giving the glass something warm to catch. CSS places the ball and shades
+a plain one; WebGL draws over it, so a browser without WebGL loses the detail
+and not the composition. Labels over it take `--ink-strong`, because the ground
+under them moves.
 
 **The Figure.** Zach himself is solid too (`src/client/figure.ts`), built to
 the proportions of `Avatar.astro`, which stays underneath as the fallback. A
@@ -781,8 +781,8 @@ composite chrome, `0.4s` cards and lifts, `1.5s` decays. Ambient blob drifts run
 movement through space, so the system sorts its motion by what each piece is
 doing and treats the three kinds differently:
 
-1. **Decorative loops** — drifting blobs, the turning planet and its flights,
-   spinning gradients. Nothing starts them and nothing ends them, so there is no state
+1. **Decorative loops** — drifting blobs, the turning planet, spinning
+   gradients. Nothing starts them and nothing ends them, so there is no state
    for them to explain. They stop.
 2. **Movement that is feedback** — a card lifting, a button rising, an
    indicator growing into place, an arrow nudging. The journey goes and the

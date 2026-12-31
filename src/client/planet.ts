@@ -1,6 +1,4 @@
-// The planet the avatar stands on: a modelled globe, drawn in one fragment
-// shader, with every city from the travel log lit on it and real legs of real
-// trips flown between them.
+// The planet the avatar stands on: a modelled globe, drawn in one fragment shader.
 //
 // No 3D library. A sphere seen straight on needs no meshes and no camera — the
 // shader marches each pixel's ray into a height field, which is what gives the
@@ -18,13 +16,11 @@ import { prefersReducedMotion } from "./magnet";
 
 const RELIEF = 0.017; // How far land stands out of the water, in radii
 const SPIN = 0.05; // Resting turn, rad/s — about two minutes a revolution
-const TILT = 0.2; // Tips the pole back over the horizon, and the cities up
+const TILT = 0.2; // Tips the pole back over the horizon
 const ROLL = -0.2; // And the axis off vertical, as on any globe on a desk
 const START_LON = 70; // Faces Central Asia first, with Europe coming round
 const LEAN = 0.05; // How far the pointer may tip the planet, rad
 const FRICTION = 2.2; // How quickly a throw settles back to SPIN, 1/s
-const FLIGHT = 3.2; // Seconds a leg is in the air
-const FLIGHT_DOTS = 160;
 const MAX_SCALE = 2; // Pixel ratio ceiling; the shader pays per pixel
 
 type Vec3 = [number, number, number];
@@ -171,24 +167,6 @@ void main() {
   gl_FragColor = clamp(color, 0., 1.);
 }`;
 
-// Cities and flights: points already projected on the CPU, there being few.
-const DOT_VERTEX = `
-attribute vec4 a;        // clip x, clip y, size in px, opacity
-varying float vA;
-void main() { gl_Position = vec4(a.xy, 0., 1.); gl_PointSize = a.z; vA = a.w; }`;
-
-const DOT_FRAGMENT = `
-precision mediump float;
-varying float vA;
-uniform vec3 uCore, uHalo;
-void main() {
-  float d = length(gl_PointCoord - .5) * 2.;
-  float core = smoothstep(.36, .24, d);
-  float halo = pow(max(1. - d, 0.), 2.) * .6;
-  float a = max(core, halo) * vA;
-  gl_FragColor = vec4(mix(uHalo, uCore, core) * a, a);
-}`;
-
 const canvas = document.querySelector<HTMLCanvasElement>(".planet-canvas");
 const ball = document.querySelector<HTMLElement>(".planet");
 const gl = canvas?.getContext("webgl", {
@@ -200,59 +178,34 @@ const gl = canvas?.getContext("webgl", {
 if (canvas && ball && gl) void start(canvas, ball, gl);
 else report("planet", false);
 
-function toVector([lon, lat]: [number, number]): Vec3 {
-  const l = (lon * Math.PI) / 180;
-  const f = (lat * Math.PI) / 180;
-  return [Math.cos(f) * Math.sin(l), Math.sin(f), Math.cos(f) * Math.cos(l)];
-}
-
 async function start(
   canvas: HTMLCanvasElement,
   ball: HTMLElement,
   gl: WebGLRenderingContext,
 ) {
-  const [surface, dots] = await Promise.all([
-    program(gl, VERTEX, FRAGMENT),
-    program(gl, DOT_VERTEX, DOT_FRAGMENT),
-  ]);
-  if (!surface || !dots) return report("planet", false);
+  const surface = await program(gl, VERTEX, FRAGMENT);
+  if (!surface) return report("planet", false);
 
-  const data = JSON.parse(ball.dataset.route ?? "{}") as {
-    cities?: [number, number][];
-    legs?: [number, number][];
-  };
-  const cities = (data.cities ?? []).map(toVector);
-  const legs = data.legs ?? [];
-
-  const quad = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.useProgram(surface);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(
     gl.ARRAY_BUFFER,
     new Float32Array([-1, -1, 3, -1, -1, 3]),
     gl.STATIC_DRAW,
   );
-  const points = gl.createBuffer();
-  const vertices = new Float32Array((cities.length + FLIGHT_DOTS) * 4);
+  const a = gl.getAttribLocation(surface, "a");
+  gl.enableVertexAttribArray(a);
+  gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
 
-  const at = (p: WebGLProgram, name: string) => gl.getUniformLocation(p, name);
+  const at = (name: string) => gl.getUniformLocation(surface, name);
   const u = {
-    ball: at(surface, "uBall"),
-    turn: at(surface, "uTurn"),
-    dark: at(surface, "uDark"),
-    rose: at(surface, "uRose"),
-    coral: at(surface, "uCoral"),
-    core: at(dots, "uCore"),
-    halo: at(dots, "uHalo"),
+    ball: at("uBall"),
+    turn: at("uTurn"),
+    dark: at("uDark"),
   };
-  const surfaceA = gl.getAttribLocation(surface, "a");
-  const dotsA = gl.getAttribLocation(dots, "a");
-
-  const rose = token("--accent-start");
-  const coral = token("--accent-end");
+  gl.uniform3fv(at("uRose"), token("--accent-start"));
+  gl.uniform3fv(at("uCoral"), token("--accent-end"));
   const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   // --- geometry, in CSS pixels, y measured up from the canvas's bottom edge
   const full = Math.min(window.devicePixelRatio || 1, MAX_SCALE);
@@ -306,125 +259,17 @@ async function start(
     });
   }
 
-  // The inverse of a rotation is its transpose, so this reads across.
-  function toView([x, y, z]: Vec3): Vec3 {
-    return [
-      turn[0]! * x + turn[1]! * y + turn[2]! * z,
-      turn[3]! * x + turn[4]! * y + turn[5]! * z,
-      turn[6]! * x + turn[7]! * y + turn[8]! * z,
-    ];
-  }
-
-  // --- flights
-  let leg = -1;
-  let flown = 0; // Seconds into the current leg
-
-  /** The next leg, in the order travelled, with both ends on this side. */
-  function nextLeg() {
-    for (let i = 1; i <= legs.length; i++) {
-      const candidate = (leg + i) % legs.length;
-      const ends = legs[candidate]!;
-      if (
-        ends.every((city) => {
-          const [x, y, z] = toView(cities[city]!);
-          return z > 0.2 && Math.abs(x * g.r) < g.w / 2 && y * g.r + g.y > 40;
-        })
-      ) {
-        leg = candidate;
-        flown = 0;
-        return;
-      }
-    }
-  }
-
-  let count = 0;
-  function dot(v: Vec3, size: number, alpha: number) {
-    const [x, y, z] = toView(v);
-    // Past the limb a point is hidden only while it is behind the disc.
-    const near = Math.hypot(x, y) > 1 ? 1 : Math.min(Math.max(z * 9, 0), 1);
-    if (near * alpha < 0.01) return;
-    vertices[count++] = ((g.x + x * g.r) / g.w) * 2 - 1;
-    vertices[count++] = ((g.y + y * g.r) / g.h) * 2 - 1;
-    vertices[count++] = size * scale;
-    vertices[count++] = near * alpha;
-  }
-
-  function plot() {
-    count = 0;
-    const on = 1 + RELIEF + 0.002;
-    const small = g.r < 420 ? 0.8 : 1;
-    for (const [x, y, z] of cities) {
-      dot([x * on, y * on, z * on], (scheme.matches ? 12 : 11) * small, 1);
-    }
-    const ends = legs[leg];
-    if (!ends || prefersReducedMotion) return;
-    const a = cities[ends[0]]!;
-    const b = cities[ends[1]]!;
-    const angle = Math.acos(
-      Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]),
-    );
-    // The head leaves first and the tail lands last, so the line draws itself
-    // in and is reeled in after.
-    const t = flown / FLIGHT;
-    const ease = (v: number) => {
-      const c = Math.min(Math.max(v, 0), 1);
-      return c * c * (3 - 2 * c);
-    };
-    const head = ease(t * 1.5);
-    const tail = ease(t * 1.5 - 0.5);
-    for (let i = 0; i < FLIGHT_DOTS; i++) {
-      const s = tail + ((head - tail) * i) / (FLIGHT_DOTS - 1);
-      const ka = Math.sin((1 - s) * angle) / Math.sin(angle);
-      const kb = Math.sin(s * angle) / Math.sin(angle);
-      const lift = on + Math.sin(Math.PI * s) * angle * 0.22;
-      const last = i === FLIGHT_DOTS - 1;
-      dot(
-        [
-          (a[0] * ka + b[0] * kb) * lift,
-          (a[1] * ka + b[1] * kb) * lift,
-          (a[2] * ka + b[2] * kb) * lift,
-        ],
-        (last ? 18 : 7) * small,
-        last ? 1 : 0.15 + (0.75 * i) / FLIGHT_DOTS,
-      );
-    }
-  }
-
   // --- drawing
   function draw() {
     orient();
-    plot();
-    const dark = scheme.matches;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    gl.useProgram(surface);
     gl.uniform3f(u.ball, g.x * scale, g.y * scale, g.r * scale);
     gl.uniformMatrix3fv(u.turn, false, turn);
-    gl.uniform1f(u.dark, dark ? 1 : 0);
-    gl.uniform3fv(u.rose, rose);
-    gl.uniform3fv(u.coral, coral);
-    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-    gl.enableVertexAttribArray(surfaceA);
-    gl.vertexAttribPointer(surfaceA, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(u.dark, scheme.matches ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    gl.useProgram(dots);
-    // White holds on the coral in both schemes; over porcelain it is the halo
-    // that has to carry the line, so there it takes the ink instead.
-    gl.uniform3f(u.core, 1, 0.97, 0.94);
-    if (dark) gl.uniform3f(u.halo, 1, 0.78, 0.62);
-    else gl.uniform3f(u.halo, 0.55, 0.04, 0.24);
-    gl.bindBuffer(gl.ARRAY_BUFFER, points);
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      vertices.subarray(0, count),
-      gl.DYNAMIC_DRAW,
-    );
-    gl.enableVertexAttribArray(dotsA);
-    gl.vertexAttribPointer(dotsA, 4, gl.FLOAT, false, 0, 0);
-    gl.drawArrays(gl.POINTS, 0, count / 4);
   }
 
   // --- the loop
@@ -451,8 +296,6 @@ async function start(
     world.speed = velocity;
     lean.x += (lean.toX - lean.x) * Math.min(1, dt * 3);
     lean.y += (lean.toY - lean.y) * Math.min(1, dt * 3);
-    flown += dt;
-    if (leg < 0 || flown > FLIGHT) nextLeg();
 
     draw();
     run();

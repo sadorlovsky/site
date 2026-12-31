@@ -6,8 +6,6 @@ import Dock from "@components/Dock.astro";
 import LangInit from "@components/LangInit.astro";
 import LangSwitcher from "@components/LangSwitcher.astro";
 import landUrl from "@assets/planet-land.webp?url";
-import citiesData from "@lib/travel/cities.json";
-import tripsData from "@lib/travel/trips.json";
 
 const navItems = [
   { href: "/travel", en: "Travel", ru: "Путешествия" },
@@ -16,36 +14,6 @@ const navItems = [
 ];
 
 export const prerender = true;
-
-// The planet's two facts: where I have been, and the order I went in. Only the
-// legs inside one trip — what lay between two trips is not in the log, and a
-// flight nobody took has no business being drawn.
-const coordinates = citiesData as unknown as Record<string, [number, number]>;
-const names = [
-  ...new Set(
-    tripsData.flatMap((trip) => trip.destinations.flatMap((d) => d.cities)),
-  ),
-].filter((name) => name in coordinates);
-
-const MIN_LEG = 6; // Degrees; anything shorter is a train ride at this scale
-const legs = tripsData.flatMap((trip) => {
-  const stops = trip.destinations
-    .flatMap((d) => d.cities)
-    .filter((name) => name in coordinates);
-  return stops.slice(1).flatMap((name, i) => {
-    const [a, b] = [coordinates[stops[i]!]!, coordinates[name]!];
-    const far = Math.hypot(
-      (b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180),
-      b[1] - a[1],
-    );
-    return far < MIN_LEG ? [] : [[names.indexOf(stops[i]!), names.indexOf(name)]];
-  });
-});
-
-const route = JSON.stringify({
-  cities: names.map((name) => coordinates[name]!.map((v) => +v.toFixed(1))),
-  legs,
-});
 
 const personSchema = {
   "@context": "https://schema.org",
@@ -97,7 +65,7 @@ const personSchema = {
       </div>
 
       <div class="stage">
-        <div class="planet" data-route={route}></div>
+        <div class="planet"></div>
         <Avatar class="picture" aria-hidden="true" />
         <canvas class="figure-canvas" aria-hidden="true"></canvas>
       </div>
