@@ -295,6 +295,32 @@ float shadow(vec3 p, vec3 l) {
 
 float line(float d, float w) { return 1. - smoothstep(w, w + .014, abs(d)); }
 
+// Three stripes down the outside of each leg, as on the tracksuit bottoms. They
+// sit a little forward of the seam, or from the front there would be none to see.
+float stripes(vec3 q) {
+  float side = q.x < 0. ? -1. : 1., near = 1e3;
+  vec3 hip = vec3(side * .23, ${HIP.toFixed(2)}, 0.), knee, ankle;
+  for (int i = 0; i < 2; i++) {
+    // The leg the point is on, not the half of him: at a run they cross over.
+    float s = i == 0 ? -1. : 1.;
+    vec3 h = vec3(s * .23, ${HIP.toFixed(2)}, 0.);
+    float d = min(limb(q, h, uKnee[i], .285, .225), limb(q, uKnee[i], uAnkle[i], .225, .16));
+    if (d < near) { near = d; side = s; hip = h; knee = uKnee[i]; ankle = uAnkle[i]; }
+  }
+  vec3 thigh = knee - hip, shin = ankle - knee;
+  float a = clamp(dot(q - hip, thigh) / dot(thigh, thigh), 0., 1.);
+  float b = clamp(dot(q - knee, shin) / dot(shin, shin), 0., 1.);
+  vec3 u = q - hip - thigh * a, l = q - knee - shin * b;
+  // Handed from one bone to the other over the knee, so they bend and don't break.
+  float k = smoothstep(-.12, .12, length(u) - length(l));
+  vec3 off = mix(u, l, k);
+  vec3 down = normalize(mix(normalize(thigh), normalize(shin), k));
+  vec3 ahead = normalize(cross(down, vec3(1., 0., 0.)));
+  vec2 o = vec2(off.x * side, dot(off, ahead));
+  float across = (atan(o.y, o.x) - .72) * length(o);
+  return line(abs(abs(across) - .041) - .041, .015) * step(q.y, 1.66); // None above the hem
+}
+
 // Colour, and how glossy it is.
 vec4 paint(vec3 p, float id) {
   vec3 q = bodySpace(p);
@@ -333,7 +359,7 @@ vec4 paint(vec3 p, float id) {
   }
   if (id == BRIM) return vec4(.1, .094, .092, .1);
   if (id == HOODIE) return vec4(vec3(.13, .123, .13) * (q.y < 1.74 ? .75 : 1.), .06);
-  if (id == PANTS) return vec4(.092, .088, .096, .05);
+  if (id == PANTS) return vec4(mix(vec3(.092, .088, .096), vec3(.93), stripes(q)), .05);
   if (id == SOCK) return vec4(1., .4, .03, .08);
   if (id == POD) {
     vec3 h = headSpace(q);
